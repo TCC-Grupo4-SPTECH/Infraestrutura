@@ -12,17 +12,17 @@ if command -v apt-get >/dev/null 2>&1; then
     sudo apt-get update && sudo apt-get upgrade -y
     PKG_INSTALL="sudo apt-get install -y"
     EXTRA_PKGS="cloud-guest-utils python3-venv"
-    BASE_PKGS="python3 python3-pip $EXTRA_PKGS awscli unzip curl xfsprogs libxcb1 libx11-6 libgl1 libglib2.0-0"
+    BASE_PKGS="python3 python3-pip $EXTRA_PKGS awscli unzip git curl nginx xfsprogs libxcb1 libx11-6 libgl1 libglib2.0-0"
 elif command -v dnf >/dev/null 2>&1; then
     sudo dnf upgrade -y
     PKG_INSTALL="sudo dnf install -y"
     EXTRA_PKGS="cloud-utils-growpart python3-virtualenv"
-    BASE_PKGS="python3 python3-pip $EXTRA_PKGS awscli unzip xfsprogs libxcb libX11 libXext libXrender mesa-libGL mesa-libEGL"
+    BASE_PKGS="python3 python3-pip $EXTRA_PKGS awscli unzip git curl nginx xfsprogs libxcb libX11 libXext libXrender mesa-libGL mesa-libEGL"
 elif command -v yum >/dev/null 2>&1; then
     sudo yum update -y
     PKG_INSTALL="sudo yum install -y"
     EXTRA_PKGS="cloud-utils-growpart python3-virtualenv"
-    BASE_PKGS="python3 python3-pip $EXTRA_PKGS awscli unzip xfsprogs libxcb libX11 libXext libXrender mesa-libGL mesa-libEGL"
+    BASE_PKGS="python3 python3-pip $EXTRA_PKGS awscli unzip git curl nginx xfsprogs libxcb libX11 libXext libXrender mesa-libGL mesa-libEGL"
 else
     echo "❌ Gerenciador de pacotes não suportado"
     exit 1
@@ -31,6 +31,46 @@ fi
 # 2. Instalar dependências básicas
 echo "📦 Instalando dependências..."
 $PKG_INSTALL $BASE_PKGS
+
+# 2.1 Instalar Node.js 24 para o usuario da EC2
+echo "📦 Instalando NVM e Node.js 24 para ec2-user..."
+sudo -u ec2-user -H bash -c 'curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash'
+sudo -u ec2-user -H bash -c 'source ~/.bashrc && nvm install 24 && nvm alias default 24'
+
+# 2.2 Instalar Docker e Docker Compose v2
+echo "🐳 Instalando Docker e Docker Compose v2..."
+if command -v dnf >/dev/null 2>&1; then
+    sudo dnf install -y docker curl
+elif command -v yum >/dev/null 2>&1; then
+    sudo yum install -y docker curl
+elif command -v apt-get >/dev/null 2>&1; then
+    sudo apt-get install -y docker.io curl
+fi
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now docker
+
+case "$(uname -m)" in
+    x86_64)
+        DOCKER_COMPOSE_ARCH="x86_64"
+        ;;
+    aarch64|arm64)
+        DOCKER_COMPOSE_ARCH="aarch64"
+        ;;
+    *)
+        echo "❌ Arquitetura não suportada para Docker Compose: $(uname -m)"
+        exit 1
+        ;;
+esac
+
+DOCKER_COMPOSE_PLUGIN_DIR="/usr/local/lib/docker/cli-plugins"
+sudo install -d "$DOCKER_COMPOSE_PLUGIN_DIR"
+sudo curl -fL "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-${DOCKER_COMPOSE_ARCH}" \
+    -o "$DOCKER_COMPOSE_PLUGIN_DIR/docker-compose"
+sudo chmod +x "$DOCKER_COMPOSE_PLUGIN_DIR/docker-compose"
+sudo usermod -aG docker ec2-user
+docker --version
+docker compose version
 
 # 3. Detectar disco principal
 echo "💽 Detectando disco principal..."

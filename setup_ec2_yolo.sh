@@ -120,7 +120,7 @@ pip install --upgrade pip
 
 # 9. Instalar dependências do YOLO e do backend Python
 echo "🤖 Instalando YOLO, dependências AWS e servidor FastAPI..."
-pip install --no-cache-dir ultralytics boto3 albumentations fastapi "uvicorn[standard]" python-multipart
+pip install --no-cache-dir ultralytics boto3 albumentations fastapi "uvicorn[standard]" python-multipart mysql-connector-python
 
 # 10. Configurar AWS CLI
 if [[ -n "$AWS_ACCESS_KEY_ID" && -n "$AWS_SECRET_ACCESS_KEY" ]]; then
